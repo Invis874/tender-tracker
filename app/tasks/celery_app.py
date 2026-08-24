@@ -1,11 +1,12 @@
-from celery import Celery
 import os
+
+from celery import Celery
 
 celery_app = Celery(
     "tender_tracker",
     broker=os.getenv("REDIS_URL", "redis://redis:6379/0"),
     backend=os.getenv("REDIS_URL", "redis://redis:6379/0"),
-    include=["app.tasks.tasks"]  # ← app.tasks.tasks
+    include=["app.tasks.tasks"],  # ← app.tasks.tasks
 )
 
 celery_app.conf.update(
