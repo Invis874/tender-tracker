@@ -3,8 +3,18 @@ import enum
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import (UUID, Column, DateTime, Enum, Float, ForeignKey, Index,
-                        Integer, String, Text)
+from sqlalchemy import (
+    UUID,
+    Column,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import relationship
 
