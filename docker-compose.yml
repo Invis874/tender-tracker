@@ -1,0 +1,228 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: ${COMPOSE_PROJECT_NAME}_db
+    restart: unless-stopped
+    
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    
+    ports:
+      - "${POSTGRES_PORT}:5432"
+    
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/init.sql
+    
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    
+    networks:
+      - app_network
+    
+    labels:
+      - "tender-tracker.service=postgres"
+      - "tender-tracker.version=15-alpine"
+
+  redis:
+    image: redis:7
+    container_name: ${COMPOSE_PROJECT_NAME}_redis
+    restart: unless-stopped
+    
+    command: >
+      redis-server
+      --appendonly yes
+      --appendfsync everysec
+      --save 900 1
+      --save 300 10
+      --save 60 10000
+    
+    ports:
+      - "${REDIS_PORT}:6379"
+    
+    volumes:
+      - redis_data:/data
+    
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    
+    networks:
+      - app_network
+    
+    labels:
+      - "tender-tracker.service=redis"
+      - "tender-tracker.version=7"
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      args:
+        - APP_VERSION=${APP_VERSION}
+    
+    container_name: ${COMPOSE_PROJECT_NAME}_app
+    restart: unless-stopped
+    
+    environment:
+      # Database
+      DATABASE_URL: ${DATABASE_URL}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      
+      # Redis
+      REDIS_URL: ${REDIS_URL}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      
+      # App
+      APP_NAME: ${APP_NAME}
+      APP_VERSION: ${APP_VERSION}
+      DEBUG: ${DEBUG}
+      SECRET_KEY: ${SECRET_KEY}
+      LOG_LEVEL: ${LOG_LEVEL}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      WORKERS: ${WORKERS}
+      
+      # Admin
+      ADMIN_USER: ${ADMIN_USER}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    
+    ports:
+      - "${APP_PORT}:8000"
+    
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    
+    volumes:
+      - ./app:/app/app
+      - ./logs:/app/logs
+    
+    healthcheck:
+      test: ["CMD", "python", "/app/docker/healthcheck.py"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    
+    networks:
+      - app_network
+    
+    labels:
+      - "tender-tracker.service=app"
+      - "tender-tracker.version=${APP_VERSION}"
+    
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  celery_worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: ${COMPOSE_PROJECT_NAME}_celery
+    restart: unless-stopped
+    
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      DEBUG: ${DEBUG}
+      LOG_LEVEL: ${LOG_LEVEL}
+    
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    entrypoint: []
+    command: celery -A app.tasks.celery_app worker --loglevel=info
+    
+    networks:
+      - app_network
+
+  migrations:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    
+    container_name: ${COMPOSE_PROJECT_NAME}_migrations
+    restart: "no"
+    
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    
+    depends_on:
+      db:
+        condition: service_healthy
+    
+    command: >
+      sh -c "
+        python /app/scripts/wait_for_db.py &&
+        python /app/scripts/init_db.py &&
+        echo 'Migrations completed successfully'
+      "
+    
+    networks:
+      - app_network
+
+  adminer:
+    image: adminer:latest
+    container_name: ${COMPOSE_PROJECT_NAME}_adminer
+    restart: unless-stopped
+    
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+      ADMINER_DESIGN: dracula
+    
+    ports:
+      - "8080:8080"
+    
+    depends_on:
+      - db
+    
+    networks:
+      - app_network
+    
+    profiles:
+      - tools
+
+volumes:
+  postgres_data:
+    name: ${COMPOSE_PROJECT_NAME}_postgres_data
+  redis_data:
+    name: ${COMPOSE_PROJECT_NAME}_redis_data
+
+networks:
+  app_network:
+    name: ${COMPOSE_PROJECT_NAME}_network
+    driver: bridge
