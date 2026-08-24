@@ -2,7 +2,7 @@
 
 **Микросервис для трекинга статусов тендеров**
 
-[![CI](https://github.com/yourusername/tender-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/yourusername/tender-tracker/actions/workflows/ci.yml)
+[![CI](https://github.com/Invis874/tender-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/yourusername/tender-tracker/actions/workflows/ci.yml)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.109.0-green.svg)](https://fastapi.tiangolo.com/)
 [![Docker](https://img.shields.io/badge/docker-ready-blue.svg)](https://www.docker.com/)

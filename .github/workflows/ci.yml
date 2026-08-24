@@ -71,5 +71,5 @@ jobs:
           DATABASE_URL: postgresql://test_user:test_pass@localhost:5432/test_db
           PYTHONPATH: .
         run: |
-    cp .env.example .env
-    pytest tests/ -v
+          cp .env.example .env
+          pytest tests/ -v
