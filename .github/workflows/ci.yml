@@ -69,4 +69,5 @@ jobs:
       - name: Run tests
         env:
           DATABASE_URL: postgresql://test_user:test_pass@localhost:5432/test_db
+          PYTHONPATH: .
         run: pytest tests/ -v
